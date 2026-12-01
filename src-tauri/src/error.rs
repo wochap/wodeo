@@ -23,6 +23,8 @@ pub enum AppError {
     Cancelled,
     #[error("Export failed: {0}")]
     Export(String),
+    #[error("{0}")]
+    Clipboard(String),
     #[error("Internal error: {0}")]
     Internal(String),
 }

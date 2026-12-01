@@ -59,12 +59,19 @@ pub enum OnDone {
     Exit,
     Stay,
 }
+#[derive(Debug, Default, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CopyConfig {
+    pub command: Option<Vec<String>>,
+}
 #[derive(Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FileConfig {
     pub format: Option<Format>,
     pub quality: Option<Quality>,
     pub on_done: Option<OnDone>,
+    #[serde(default)]
+    pub copy: CopyConfig,
 }
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Effective {
@@ -182,6 +189,8 @@ mod tests {
             ("formt = \"gif\"", "formt"),
             ("quality = \"ultra\"", "ultra"),
             ("on_done = \"later\"", "later"),
+            ("[copy]\nunknown = true\n", "unknown"),
+            ("[copy]\ncommand = \"shotclip\"\n", "command"),
         ] {
             fs::write(&path, text).unwrap();
             let e = load_from(&path).unwrap_err();
@@ -190,7 +199,7 @@ mod tests {
         }
         fs::write(
             &path,
-            "format = \"webm\"\nquality = \"small\"\non_done = \"stay\"\n",
+            "format = \"webm\"\nquality = \"small\"\non_done = \"stay\"\n\n[copy]\ncommand = [\"shotclip\", \"--paste-once\", \"{path}\"]\n",
         )
         .unwrap();
         assert_eq!(
@@ -199,6 +208,13 @@ mod tests {
                 format: Some(Format::Webm),
                 quality: Some(Quality::Small),
                 on_done: Some(OnDone::Stay),
+                copy: CopyConfig {
+                    command: Some(vec![
+                        "shotclip".into(),
+                        "--paste-once".into(),
+                        "{path}".into(),
+                    ]),
+                },
             }
         );
     }
@@ -216,6 +232,7 @@ mod tests {
                 format: Some(Format::Mp4),
                 quality: Some(Quality::Original),
                 on_done: Some(OnDone::Exit),
+                copy: CopyConfig::default(),
             }
         );
     }

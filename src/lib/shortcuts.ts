@@ -91,6 +91,13 @@ export const SHORTCUTS: Shortcut[] = [
     scope: "playhead",
   },
   {
+    keys: ["Ctrl", "C"],
+    label: "Copy",
+    title: "Trim & copy",
+    group: "Actions",
+    scope: "playhead",
+  },
+  {
     keys: ["Esc"],
     label: "Cancel",
     title: "Cancel",

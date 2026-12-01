@@ -16,6 +16,7 @@ const h = vi.hoisted(() => ({
   load: vi.fn(),
   playback: vi.fn(),
   exportVideo: vi.fn(),
+  copyExport: vi.fn(),
   cancel: vi.fn(),
   exit: vi.fn(),
   open: vi.fn(),
@@ -30,6 +31,7 @@ vi.mock("@/lib/backend", () => ({
     loadInput: h.load,
     playbackAcceleration: h.playback,
     exportVideo: h.exportVideo,
+    copyExport: h.copyExport,
     cancelExport: h.cancel,
     exit: h.exit,
   },
@@ -91,6 +93,7 @@ beforeEach(() => {
   h.open.mockResolvedValue(null);
 });
 const trimButton = () => screen.getByRole("button", { name: /trim & save/i });
+const copyButton = () => screen.getByRole("button", { name: /trim & copy/i });
 const field = (name: string) => screen.getByLabelText(name) as HTMLInputElement;
 /** Opens `video` through the picker and waits for the ready editor. */
 async function ready(video = metadata(), playable = true) {
@@ -116,6 +119,7 @@ describe("empty state", () => {
     render(<VideoTrimmer />);
     expect(screen.getByText("No video open")).toBeVisible();
     expect(trimButton()).toBeDisabled();
+    expect(copyButton()).toBeDisabled();
     expect(field("In")).toBeDisabled();
     expect(screen.getByRole("radio", { name: "MP4" })).toBeDisabled();
     expect(
@@ -196,6 +200,7 @@ describe("video loading shell", () => {
     expect(screen.getByTestId("timeline-placeholder")).toBeVisible();
     expect(screen.getByLabelText("Playhead")).toHaveTextContent("0:00.000 / —");
     expect(trimButton()).toBeDisabled();
+    expect(copyButton()).toBeDisabled();
     expect(screen.queryByRole("button", { name: /replace/i })).toBeNull();
     await act(async () => resolve(metadata("/home/me/Clips/talk.mp4")));
     expect(
@@ -506,7 +511,7 @@ describe("output settings", () => {
     expect(screen.getByTestId("output-extension")).toHaveTextContent(".webm");
     expect(field("File name")).toHaveValue("one_trim");
     expect(screen.getByRole("radio", { name: "High" })).toBeEnabled();
-    await userEvent.click(screen.getByRole("radio", { name: "Copy" }));
+    await userEvent.click(screen.getByRole("radio", { name: "Remux" }));
     expect(screen.getByTestId("output-extension")).toHaveTextContent(".mp4");
     for (const name of ["Original", "High", "Small"])
       expect(screen.getByRole("radio", { name })).toBeDisabled();
@@ -541,10 +546,11 @@ describe("output settings", () => {
       quality: "high",
     });
   });
-  it("disables Trim & save without a file name", async () => {
+  it("disables Trim & save without a file name, while keeping Trim & copy enabled", async () => {
     await ready();
     await userEvent.clear(field("File name"));
     expect(trimButton()).toBeDisabled();
+    expect(copyButton()).toBeEnabled();
   });
 });
 describe("selection fields", () => {
@@ -829,7 +835,7 @@ describe("transport", () => {
     for (const k of document.querySelectorAll("kbd"))
       expect(k).toHaveClass("kbd");
   });
-  it("shows Esc and Enter caps on the sidebar actions", async () => {
+  it("shows Enter, Esc, and Ctrl+C caps on the sidebar actions", async () => {
     await ready();
     const sidebar = screen.getByRole("complementary", {
       name: "Trim settings",
@@ -840,7 +846,9 @@ describe("transport", () => {
       ),
     ).toHaveClass("kbd");
     expect(within(trimButton()).getByText("Enter")).toHaveClass("kbd");
-    expect(sidebar.querySelectorAll("kbd")).toHaveLength(2);
+    expect(within(copyButton()).getByText("Ctrl")).toHaveClass("kbd");
+    expect(within(copyButton()).getByText("C")).toHaveClass("kbd");
+    expect(sidebar.querySelectorAll("kbd")).toHaveLength(4);
   });
   it("supports keyboard seeking, range changes, opening, and immediate cancellation", async () => {
     const video = await ready();
@@ -1029,7 +1037,7 @@ describe("footer status", () => {
     expect(status).toHaveTextContent("Frame-exact · re-encoded as MP4");
     await userEvent.clear(field("In"));
     await userEvent.type(field("In"), "2.4{Enter}");
-    await userEvent.click(screen.getByRole("radio", { name: "Copy" }));
+    await userEvent.click(screen.getByRole("radio", { name: "Remux" }));
     expect(status).toHaveTextContent(
       "Fast copy without re-encoding · output starts at keyframe 2.190 s",
     );
@@ -1083,6 +1091,57 @@ describe("footer status", () => {
       format: "mp4",
       quality: "original",
     });
+  });
+  it("copies to clipboard via button and Ctrl+C, respecting on_done and errors", async () => {
+    h.launch.mockResolvedValue({
+      ...launch,
+      format: "copy",
+      onDone: "stay",
+    });
+    h.copyExport.mockResolvedValueOnce({
+      output: "/cache/wodeo/clip-1.mp4",
+      acceleration: [],
+      effectiveStartMicros: 0,
+    });
+    await ready();
+    await userEvent.click(copyButton());
+    const status = await screen.findByRole("status");
+    expect(status).toHaveTextContent("Copied");
+    expect(status.className).toContain("text-success");
+    expect(h.copyExport).toHaveBeenCalledWith({
+      input: "/videos/one.mp4",
+      startMicros: 0,
+      endMicros: 2_000_000,
+      format: "copy",
+      quality: "original",
+    });
+    expect(h.exit).not.toHaveBeenCalled();
+
+    // Ctrl+C inside a text input does not trigger copyExport.
+    field("File name").focus();
+    fireEvent.keyDown(field("File name"), { key: "c", ctrlKey: true });
+    expect(h.copyExport).toHaveBeenCalledTimes(1);
+
+    // Ctrl+C outside inputs triggers copyExport and surfaces errors in danger status.
+    (document.activeElement as HTMLElement | null)?.blur();
+    h.copyExport.mockRejectedValueOnce("Copy failed: wl-copy not found");
+    fireEvent.keyDown(window, { key: "c", ctrlKey: true });
+    await waitFor(() =>
+      expect(screen.getByRole("status")).toHaveTextContent(
+        "Copy failed: wl-copy not found",
+      ),
+    );
+    expect(screen.getByRole("status").className).toContain("text-danger");
+  });
+  it("exits after Trim & copy with the exit policy", async () => {
+    h.copyExport.mockResolvedValueOnce({
+      output: "/cache/wodeo/clip-2.mp4",
+      acceleration: [],
+      effectiveStartMicros: 0,
+    });
+    await ready();
+    fireEvent.keyDown(window, { key: "c", ctrlKey: true });
+    await waitFor(() => expect(h.exit).toHaveBeenCalledWith(0));
   });
 });
 describe("export dialog", () => {
@@ -1155,7 +1214,7 @@ describe("export dialog", () => {
   it("shows an exact estimate and the keyframe seek for copy", async () => {
     h.exportVideo.mockReturnValue(new Promise(() => {}));
     await ready();
-    await userEvent.click(screen.getByRole("radio", { name: "Copy" }));
+    await userEvent.click(screen.getByRole("radio", { name: "Remux" }));
     await userEvent.click(trimButton());
     const dialog = await screen.findByRole("alertdialog", {
       name: "Trimming…",

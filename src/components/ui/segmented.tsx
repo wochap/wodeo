@@ -1,6 +1,10 @@
 import { useId } from "react";
 import { cn } from "@/lib/utils";
-export type SegmentedOption<T extends string> = { value: T; label: string };
+export type SegmentedOption<T extends string> = {
+  value: T;
+  label: string;
+  title?: string;
+};
 /** Radio group styled as the Nocturne `.seg` control. */
 export function Segmented<T extends string>({
   label,
@@ -32,6 +36,7 @@ export function Segmented<T extends string>({
       {options.map((o) => (
         <label
           key={o.value}
+          title={o.title}
           className={cn(
             "relative inline-flex flex-1 cursor-pointer items-center justify-center px-3 py-[7px] text-[13px] leading-normal [&+&]:border-l [&+&]:border-divider",
             // Inner radius (group radius minus its 1px border) so the inset ring curves with the clip.

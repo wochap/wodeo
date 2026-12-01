@@ -1,6 +1,7 @@
 mod acceleration;
 mod app;
 mod cli;
+mod clipboard;
 mod config;
 mod error;
 mod export;
@@ -71,10 +72,12 @@ pub fn run() {
         on_done = ?effective.on_done,
         "starting native Wayland application"
     );
+    let copy_config = file_config.copy.clone();
     let launch = cli::LaunchOptions::new(cli, effective);
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(app::LaunchState::new(launch))
+        .manage(copy_config)
         .manage(media::MediaState::default())
         .manage(export::ExportState::default())
         .manage(log_paths)
@@ -108,6 +111,7 @@ pub fn run() {
             app::exit_application,
             media::load_input,
             export::start_export,
+            export::start_copy_export,
             export::cancel_export,
             acceleration::playback_acceleration
         ])

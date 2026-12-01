@@ -1,6 +1,7 @@
 use crate::{
     acceleration::{render_nodes, AccelerationRecord, AccelerationState},
-    config::{Format, Quality},
+    clipboard,
+    config::{CopyConfig, Format, Quality},
     error::AppError,
     logging::LogPaths,
     media,
@@ -26,6 +27,17 @@ pub struct ExportState {
 pub struct ExportRequest {
     input: String,
     output: String,
+    start_micros: u64,
+    end_micros: u64,
+    #[serde(default)]
+    format: Format,
+    #[serde(default)]
+    quality: Quality,
+}
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CopyExportRequest {
+    input: String,
     start_micros: u64,
     end_micros: u64,
     #[serde(default)]
@@ -794,6 +806,89 @@ pub async fn start_export(
     let _ = app.emit("acceleration-update", &acceleration);
     tracing::info!(output=%canonical.display(),attempt=kind.label(format),effective_start_micros=?effective_start,"export completed");
     crate::lifecycle::write_success(&canonical)?;
+    app.state::<crate::app::LaunchState>()
+        .succeeded
+        .store(true, Ordering::SeqCst);
+    Ok(ExportResult {
+        output: canonical.display().to_string(),
+        acceleration,
+        effective_start_micros: effective_start,
+    })
+}
+async fn run_copy_export(
+    state: &ExportState,
+    logs: &LogPaths,
+    copy: &CopyConfig,
+    cache_dir: &Path,
+    request: CopyExportRequest,
+    sink: ProgressSink<'_>,
+) -> Result<Exported, AppError> {
+    if request.start_micros >= request.end_micros {
+        return Err(AppError::InvalidTrim("start must be before end".into()));
+    }
+    let input = media::validate_input(Path::new(&request.input))?;
+    let ext = request.format.output_extension(&input);
+    let staged = clipboard::next_stage_path(cache_dir, &ext);
+    // Validate the clipboard tool before running FFmpeg or clearing older clips.
+    let copy_plan = clipboard::plan(copy.command.as_deref(), &staged, clipboard::which)
+        .map_err(|e| AppError::Clipboard(e.to_string()))?;
+    fs::create_dir_all(cache_dir).map_err(|e| AppError::Clipboard(format!("Copy failed: {e}")))?;
+    clipboard::remove_clips(cache_dir);
+    let exported = run_export(
+        state,
+        logs,
+        ExportRequest {
+            input: request.input,
+            output: staged.to_string_lossy().into_owned(),
+            start_micros: request.start_micros,
+            end_micros: request.end_micros,
+            format: request.format,
+            quality: request.quality,
+        },
+        sink,
+    )
+    .await?;
+    // Re-substitute with the canonical exported path in case cache_dir contained symlinks.
+    let final_plan = clipboard::plan(copy.command.as_deref(), &exported.output, clipboard::which)
+        .unwrap_or(copy_plan);
+    clipboard::spawn(&final_plan, &exported.output)
+        .map_err(|e| AppError::Clipboard(e.to_string()))?;
+    Ok(exported)
+}
+#[tauri::command]
+pub async fn start_copy_export(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, ExportState>,
+    logs: tauri::State<'_, LogPaths>,
+    copy: tauri::State<'_, CopyConfig>,
+    request: CopyExportRequest,
+) -> Result<ExportResult, AppError> {
+    if state.active.swap(true, Ordering::SeqCst) {
+        return Err(AppError::ExportBusy);
+    }
+    let _guard = ActiveGuard(&state);
+    let format = request.format;
+    let cache_dir = clipboard::cache_dir().map_err(|e| AppError::Clipboard(e.to_string()))?;
+    let emitter = app.clone();
+    let Exported {
+        output: canonical,
+        kind,
+        node,
+        effective_start,
+    } = run_copy_export(
+        &state,
+        &logs,
+        &copy,
+        &cache_dir,
+        request,
+        Box::new(move |p| {
+            let _ = emitter.emit("export-progress", p);
+        }),
+    )
+    .await?;
+    let acceleration = records(kind, format, node.as_deref());
+    let _ = app.emit("acceleration-update", &acceleration);
+    tracing::info!(output=%canonical.display(),attempt=kind.label(format),effective_start_micros=?effective_start,"copy export completed");
     app.state::<crate::app::LaunchState>()
         .succeeded
         .store(true, Ordering::SeqCst);
@@ -1738,5 +1833,102 @@ mod tests {
         let reached = mp4[mp4.len() - 3].fraction;
         assert!(reached > 0.9, "{reached}");
         assert_eq!(mp4[mp4.len() - 1].fraction, reached);
+    }
+    #[tokio::test]
+    async fn copy_export_stages_cleans_old_clips_and_runs_command() {
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("source.mp4");
+        generate(
+            &input,
+            &[
+                "-f",
+                "lavfi",
+                "-i",
+                "testsrc2=s=160x120:r=25:d=2",
+                "-c:v",
+                "libx264",
+                "-g",
+                "25",
+                "-pix_fmt",
+                "yuv420p",
+            ],
+        );
+        let cache = dir.path().join("cache");
+        fs::create_dir_all(&cache).unwrap();
+        let stale = cache.join("clip-old.mp4");
+        fs::write(&stale, b"stale").unwrap();
+        let state = ExportState::default();
+        let logs = LogPaths {
+            state_dir: dir.path().to_path_buf(),
+            application: dir.path().join("app.log"),
+            ffmpeg: dir.path().join("ffmpeg.log"),
+            gstreamer: dir.path().join("gst.log"),
+            verbose: false,
+        };
+        // Missing tool fails pre-flight without removing stale clip.
+        let missing = CopyConfig {
+            command: Some(vec!["definitely-missing-wodeo-tool".into(), "{path}".into()]),
+        };
+        let err = run_copy_export(
+            &state,
+            &logs,
+            &missing,
+            &cache,
+            CopyExportRequest {
+                input: input.to_string_lossy().into_owned(),
+                start_micros: 0,
+                end_micros: 1_000_000,
+                format: Format::Copy,
+                quality: Quality::Original,
+            },
+            Box::new(|_| {}),
+        )
+        .await
+        .err()
+        .expect("missing copy tool should fail");
+        assert!(err.to_string().contains("definitely-missing-wodeo-tool"), "{err}");
+        assert!(stale.exists());
+
+        // Real unmocked FFmpeg + real shell copy command receiving {path}.
+        let recorded = dir.path().join("copied-path.txt");
+        let copy_cfg = CopyConfig {
+            command: Some(vec![
+                "/bin/sh".into(),
+                "-c".into(),
+                format!("printf '%s' \"$1\" > {}", recorded.display()),
+                "sh".into(),
+                "{path}".into(),
+            ]),
+        };
+        let exported = run_copy_export(
+            &state,
+            &logs,
+            &copy_cfg,
+            &cache,
+            CopyExportRequest {
+                input: input.to_string_lossy().into_owned(),
+                start_micros: 0,
+                end_micros: 1_000_000,
+                format: Format::Copy,
+                quality: Quality::Original,
+            },
+            Box::new(|_| {}),
+        )
+        .await
+        .unwrap();
+        assert!(!stale.exists());
+        assert!(exported.output.starts_with(cache.canonicalize().unwrap()));
+        assert!(exported.output.exists());
+        let mut got = String::new();
+        for _ in 0..100 {
+            if let Ok(text) = fs::read_to_string(&recorded) {
+                if !text.is_empty() {
+                    got = text;
+                    break;
+                }
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        assert_eq!(got, exported.output.display().to_string());
     }
 }

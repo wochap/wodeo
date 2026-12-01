@@ -87,6 +87,13 @@ format = "mp4"
 quality = "original"
 # exit | stay
 on_done = "exit"
+
+[copy]
+# Custom clipboard command (argv array, no shell).
+# With {path}: substitutes the staged ~/.cache/wodeo/clip-*.<ext> file path.
+# Without {path}: pipes the staged clip bytes to stdin.
+# Omit to default to: wl-copy --type text/uri-list (file:// URI on stdin).
+# command = ["shotclip", "--paste-once", "{path}"]
 ```
 
 Precedence, later wins: built-in default, config file, `--output` extension (format only), command-line flag. An unknown key, invalid value, or malformed file stops startup with a message naming the file and key.
@@ -97,7 +104,8 @@ Useful controls:
 - `Left` / `Right` — seek one frame
 - `Shift+Left` / `Shift+Right` — seek one second
 - `I` / `O` — set the in/out point
-- `Enter` — export
+- `Enter` — trim & save
+- `Ctrl+C` — trim & copy to clipboard
 - `Escape` — cancel
 - `Ctrl+O` — open another MP4
 

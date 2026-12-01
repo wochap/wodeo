@@ -11,6 +11,7 @@ import {
   microsToSeconds,
   secondsToMicros,
 } from "@/lib/time";
+import type { ExportStatus } from "@/components/Sidebar";
 import type {
   AccelerationRecord,
   ExportFormat,
@@ -61,7 +62,8 @@ export function useTrimmer() {
   const [phase, setPhase] = useState<Phase>("empty"),
     [video, setVideo] = useState<VideoMetadata | null>(null),
     [error, setError] = useState(""),
-    [savedPath, setSavedPath] = useState(""),
+    [exportStatus, setExportStatus] = useState<ExportStatus>(null),
+    [exportMode, setExportMode] = useState<"save" | "copy">("save"),
     [pendingPath, setPendingPath] = useState(""),
     [format, setFormat] = useState<ExportFormat>("mp4"),
     [quality, setQuality] = useState<ExportQuality>("original"),
@@ -143,7 +145,7 @@ export function useTrimmer() {
       setPhase("loading");
       setPendingPath(path);
       setError("");
-      setSavedPath("");
+      setExportStatus(null);
       try {
         const next = await backend.loadInput(path, id);
         if (activeLoad.current !== id) return;
@@ -378,10 +380,11 @@ export function useTrimmer() {
     boundedVersion.current += 1;
     player.current?.pause();
     setReferenceOpen(false);
+    setExportMode("save");
     setPhase("exporting");
     setProgress(null);
     setError("");
-    setSavedPath("");
+    setExportStatus(null);
     try {
       const result = await backend.exportVideo({
         input: video.path,
@@ -397,7 +400,7 @@ export function useTrimmer() {
         return;
       }
       setProgress(null);
-      setSavedPath(result.output);
+      setExportStatus({ kind: "saved", path: result.output });
       setPhase("ready");
     } catch (e) {
       if (cancelRequested.current) {
@@ -419,6 +422,45 @@ export function useTrimmer() {
     quality,
     outputPath,
   ]);
+  const copy = useCallback(async () => {
+    if (!video || !previewOk || phase !== "ready") return;
+    cancelRequested.current = false;
+    boundedStop.current = null;
+    boundedSeekTarget.current = null;
+    boundedVersion.current += 1;
+    player.current?.pause();
+    setReferenceOpen(false);
+    setExportMode("copy");
+    setPhase("exporting");
+    setProgress(null);
+    setError("");
+    setExportStatus(null);
+    try {
+      const result = await backend.copyExport({
+        input: video.path,
+        startMicros: start,
+        endMicros: end,
+        format,
+        quality,
+      });
+      setAcceleration((previous) => withExport(previous, result.acceleration));
+      if (launch.onDone === "exit") {
+        await backend.exit(0);
+        return;
+      }
+      setProgress(null);
+      setExportStatus({ kind: "copied" });
+      setPhase("ready");
+    } catch (e) {
+      if (cancelRequested.current) {
+        await backend.exit(130);
+        return;
+      }
+      setProgress(null);
+      setError(errorMessage(e));
+      setPhase("ready");
+    }
+  }, [video, previewOk, phase, launch, start, end, format, quality]);
   const closeReference = () => {
     setReferenceOpen(false);
     const back = referenceReturn.current;
@@ -477,6 +519,17 @@ export function useTrimmer() {
         return;
       }
       if (phase !== "ready") return;
+      if (
+        e.ctrlKey &&
+        !e.metaKey &&
+        !e.altKey &&
+        e.key.toLowerCase() === "c"
+      ) {
+        if (window.getSelection()?.toString()) return;
+        e.preventDefault();
+        void copy();
+        return;
+      }
       const target = navigationTarget(e, {
         value: playhead,
         duration: video?.durationMicros ?? 0,
@@ -505,7 +558,7 @@ export function useTrimmer() {
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, [phase, pick, playhead, step, start, end, trim, video, referenceOpen]);
+  }, [phase, pick, playhead, step, start, end, trim, copy, video, referenceOpen]);
   const clearBounded = () => {
     boundedStop.current = null;
     boundedSeekTarget.current = null;
@@ -566,7 +619,8 @@ export function useTrimmer() {
     phase,
     video,
     error,
-    savedPath,
+    exportStatus,
+    exportMode,
     pendingPath,
     format,
     setFormat,
@@ -602,6 +656,7 @@ export function useTrimmer() {
     playInterval,
     toggle,
     trim,
+    copy,
     cancel,
     confirmCancel,
     focusedHandle,

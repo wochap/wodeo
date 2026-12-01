@@ -79,6 +79,7 @@ export default function VideoTrimmer() {
           open={sidebarOpen}
           ready={ready && !!video}
           canTrim={ready && t.previewOk && !!t.outputPath}
+          canCopy={ready && t.previewOk}
           video={video}
           start={t.start}
           end={t.end}
@@ -86,7 +87,7 @@ export default function VideoTrimmer() {
           quality={t.quality}
           outputDir={t.outputDir}
           outputStem={t.outputStem}
-          savedPath={t.savedPath}
+          exportStatus={t.exportStatus}
           error={t.error}
           onIn={t.setIn}
           onOut={t.setOut}
@@ -97,6 +98,7 @@ export default function VideoTrimmer() {
           onChooseFolder={() => void t.chooseFolder()}
           onCancel={t.cancel}
           onTrim={() => void t.trim()}
+          onCopy={() => void t.copy()}
         />
       </div>
       <section
@@ -139,7 +141,7 @@ export default function VideoTrimmer() {
       </section>
       <ExportDialog
         open={phase === "exporting"}
-        output={t.outputPath}
+        output={t.exportMode === "copy" ? null : t.outputPath}
         length={t.end - t.start}
         format={t.format}
         progress={t.progress}

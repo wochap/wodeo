@@ -47,6 +47,13 @@ export interface ExportRequest {
   format: ExportFormat;
   quality: ExportQuality;
 }
+export interface CopyExportRequest {
+  input: string;
+  startMicros: number;
+  endMicros: number;
+  format: ExportFormat;
+  quality: ExportQuality;
+}
 export interface ExportProgress {
   fraction: number;
   outTimeMicros: number;

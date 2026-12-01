@@ -1,5 +1,11 @@
 import { useEffect, useId, useState, type ReactNode } from "react";
-import { Folder, Scissors } from "@phosphor-icons/react";
+import {
+  Check,
+  Copy,
+  Folder,
+  Scissors,
+  WarningCircle,
+} from "@phosphor-icons/react";
 import { Icon } from "@/components/ui/icon";
 import { extension } from "@/lib/output";
 import { formatMicros, parseTimecode } from "@/lib/time";
@@ -8,12 +14,20 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import { Field, Input } from "@/components/ui/field";
-import { Segmented } from "@/components/ui/segmented";
-const FORMATS: { value: ExportFormat; label: string }[] = [
+import { Segmented, type SegmentedOption } from "@/components/ui/segmented";
+export type ExportStatus =
+  | { kind: "saved"; path: string }
+  | { kind: "copied" }
+  | null;
+const FORMATS: SegmentedOption<ExportFormat>[] = [
   { value: "mp4", label: "MP4" },
   { value: "webm", label: "WebM" },
   { value: "gif", label: "GIF" },
-  { value: "copy", label: "Copy" },
+  {
+    value: "copy",
+    label: "Remux",
+    title: "Stream copy without re-encoding (lossless)",
+  },
 ];
 const QUALITIES: { value: ExportQuality; label: string }[] = [
   { value: "original", label: "Original" },
@@ -101,6 +115,7 @@ export function Sidebar({
   open,
   ready,
   canTrim,
+  canCopy,
   video,
   start,
   end,
@@ -108,7 +123,7 @@ export function Sidebar({
   quality,
   outputDir,
   outputStem,
-  savedPath,
+  exportStatus,
   error,
   onIn,
   onOut,
@@ -119,11 +134,13 @@ export function Sidebar({
   onChooseFolder,
   onCancel,
   onTrim,
+  onCopy,
 }: {
   /** Floating panel visibility below 960px. */
   open: boolean;
   ready: boolean;
   canTrim: boolean;
+  canCopy: boolean;
   video: VideoMetadata | null;
   start: number;
   end: number;
@@ -131,7 +148,7 @@ export function Sidebar({
   quality: ExportQuality;
   outputDir: string;
   outputStem: string;
-  savedPath: string;
+  exportStatus: ExportStatus;
   error: string;
   onIn: (micros: number) => void;
   onOut: (micros: number) => void;
@@ -142,6 +159,7 @@ export function Sidebar({
   onChooseFolder: () => void;
   onCancel: () => void;
   onTrim: () => void;
+  onCopy: () => void;
 }) {
   const stemId = useId(),
     dirId = useId();
@@ -264,26 +282,49 @@ export function Sidebar({
           role="status"
           aria-live="polite"
           className={cn(
-            "text-[11.5px] break-all",
-            error ? "text-danger" : "text-neutral-500",
+            "flex items-start gap-1.5 text-[11.5px] break-all",
+            error
+              ? "text-danger"
+              : exportStatus
+                ? "text-success"
+                : "text-neutral-500",
           )}
         >
-          {error ||
-            (savedPath
-              ? `Saved ${savedPath}`
-              : statusText({ video: ready ? video : null, format, start }))}
+          {error ? (
+            <>
+              <Icon icon={WarningCircle} size={13} className="mt-0.5 shrink-0" />
+              <span>{error}</span>
+            </>
+          ) : exportStatus?.kind === "copied" ? (
+            <>
+              <Icon
+                icon={Check}
+                size={13}
+                weight="bold"
+                className="mt-0.5 shrink-0"
+              />
+              <span>Copied</span>
+            </>
+          ) : exportStatus?.kind === "saved" ? (
+            <>
+              <Icon
+                icon={Check}
+                size={13}
+                weight="bold"
+                className="mt-0.5 shrink-0"
+              />
+              <span className="truncate" title={`Saved ${exportStatus.path}`}>
+                Saved {exportStatus.path}
+              </span>
+            </>
+          ) : (
+            statusText({ video: ready ? video : null, format, start })
+          )}
         </p>
-        <div className="flex gap-2">
-          <Button
-            className="flex-1"
-            aria-keyshortcuts="Escape"
-            onClick={onCancel}
-          >
-            Cancel <Kbd aria-hidden="true">Esc</Kbd>
-          </Button>
+        <div className="flex flex-col gap-2">
           <Button
             variant="primary"
-            className="flex-2"
+            className="w-full"
             disabled={!canTrim}
             aria-keyshortcuts="Enter"
             onClick={onTrim}
@@ -291,6 +332,31 @@ export function Sidebar({
             <Icon icon={Scissors} /> Trim &amp; save{" "}
             <Kbd aria-hidden="true">Enter</Kbd>
           </Button>
+          <div className="flex gap-2">
+            <Button
+              className="text-neutral-400"
+              aria-keyshortcuts="Escape"
+              onClick={onCancel}
+            >
+              Cancel <Kbd aria-hidden="true">Esc</Kbd>
+            </Button>
+            <Button
+              className="flex-1"
+              disabled={!canCopy}
+              aria-keyshortcuts="Control+c"
+              title="Export to temp cache and copy to clipboard"
+              onClick={onCopy}
+            >
+              <Icon icon={Copy} /> Trim &amp; copy{" "}
+              <span
+                className="inline-flex items-center gap-0.5"
+                aria-hidden="true"
+              >
+                <Kbd>Ctrl</Kbd>
+                <Kbd>C</Kbd>
+              </span>
+            </Button>
+          </div>
         </div>
       </div>
     </aside>

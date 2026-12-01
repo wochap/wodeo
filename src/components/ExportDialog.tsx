@@ -26,7 +26,7 @@ export function ExportDialog({
   onCancel,
 }: {
   open: boolean;
-  output: string;
+  output: string | null;
   /** Selection length in microseconds. */
   length: number;
   format: ExportFormat;
@@ -35,7 +35,7 @@ export function ExportDialog({
 }) {
   const fraction = progress?.fraction ?? 0;
   const percent = Math.round(fraction * 100);
-  const { dir, name } = splitPath(output);
+  const destination = output ? splitPath(output) : null;
   // The copy seek step names its keyframe only while active; keep that label
   // for the rest of the export.
   const [seekLabel, setSeekLabel] = useState(SEEK_STEP);
@@ -70,7 +70,9 @@ export function ExportDialog({
           <div className="flex flex-col gap-1">
             <A.Title className="text-lg font-medium">Trimming…</A.Title>
             <A.Description className="truncate text-[12.5px] text-neutral-400">
-              {name} → {dir}
+              {destination
+                ? `${destination.name} → ${destination.dir}`
+                : "Clipboard (temp cache)"}
             </A.Description>
           </div>
           <div className="flex flex-col gap-2">

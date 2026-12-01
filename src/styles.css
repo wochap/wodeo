@@ -122,6 +122,7 @@
     transparent
   );
   --color-danger: var(--ctp-red);
+  --color-success: var(--ctp-green);
   --color-black: #000;
   --color-white: #fff;
   --color-transparent: transparent;

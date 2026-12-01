@@ -1,5 +1,6 @@
 import { invoke, convertFileSrc } from "@tauri-apps/api/core";
 import type {
+  CopyExportRequest,
   ExportRequest,
   ExportResult,
   LaunchOptions,
@@ -20,6 +21,8 @@ export const backend = {
     invoke<import("./types").AccelerationRecord[]>("playback_acceleration"),
   exportVideo: (request: ExportRequest) =>
     invoke<ExportResult>("start_export", { request }),
+  copyExport: (request: CopyExportRequest) =>
+    invoke<ExportResult>("start_copy_export", { request }),
   cancelExport: () => invoke<void>("cancel_export"),
   exit: (code: number) => invoke<void>("exit_application", { code }),
 };
