@@ -17,14 +17,18 @@ The system SHALL read defaults from `$XDG_CONFIG_HOME/wodeo/config.toml`, fallin
 - **THEN** the application reads only `$XDG_CONFIG_HOME/wodeo/config.toml`
 
 ### Requirement: Configuration schema
-The configuration file SHALL accept the optional keys `format` (`mp4`, `webm`, `gif`, `copy`), `quality` (`original`, `high`, `small`), and `on_done` (`exit`, `stay`). Built-in defaults are `mp4`, `original`, and `exit`.
+The configuration file SHALL accept the optional top-level keys `format` (`mp4`, `webm`, `gif`, `copy`), `quality` (`original`, `high`, `small`), `on_done` (`exit`, `stay`), and an optional `[copy]` table containing `command` (an array of strings representing an argv command executed without a shell). Built-in defaults are `mp4`, `original`, `exit`, and no custom copy command.
 
 #### Scenario: Partial configuration
 - **WHEN** the file sets only `format = "gif"`
-- **THEN** the effective defaults are format `gif`, quality `original`, on-done `exit`
+- **THEN** the effective defaults are format `gif`, quality `original`, on-done `exit`, and the built-in default copy command
+
+#### Scenario: Custom copy command configured
+- **WHEN** the file sets `[copy]` with `command = ["shotclip", "--paste-once", "{path}"]`
+- **THEN** the configuration loads with that argv command stored for `Trim & copy`
 
 #### Scenario: Invalid value or unknown key
-- **WHEN** the file contains a value outside the accepted set, an unknown key, or invalid TOML
+- **WHEN** the file contains a value outside the accepted set, an unknown top-level or `[copy]` key, a non-array `copy.command`, or invalid TOML
 - **THEN** the application prints a diagnostic naming the file and the offending key to stderr and exits with the startup failure status before creating a window
 
 ### Requirement: Option precedence

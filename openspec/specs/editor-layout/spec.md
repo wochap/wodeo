@@ -21,14 +21,14 @@ The editor SHALL, with no video loaded, dim the transport, sidebar, and timeline
 
 #### Scenario: No video open
 - **WHEN** the application starts without an input
-- **THEN** the header reads `No video open`, the drop target is shown, the sidebar controls are disabled, and `Trim & save` is disabled
+- **THEN** the header reads `No video open`, the drop target is shown, the sidebar controls are disabled, and both `Trim & save` and `Trim & copy` are disabled
 
 ### Requirement: Inspecting state
 The editor SHALL, while a file is being inspected, show the file name and directory in the header, placeholder tags where metadata will appear, a busy indicator over the preview stage, and an empty timeline strip, with all editing controls disabled.
 
 #### Scenario: Inspection in progress
 - **WHEN** a file has been chosen and metadata has not arrived
-- **THEN** the busy indicator is visible, the transport reads `0:00.000 / —`, and `Trim & save` is disabled
+- **THEN** the busy indicator is visible, the transport reads `0:00.000 / —`, and both `Trim & save` and `Trim & copy` are disabled
 
 ### Requirement: Loaded state header
 The editor SHALL show, once a video is ready, its file name, its directory, tags for resolution, video codec, frame rate, and audio presence, the acceleration indicator, and a `Replace` action that opens the file picker.
@@ -42,7 +42,7 @@ The editor SHALL show, once a video is ready, its file name, its directory, tags
 - **THEN** the audio tag reads `No audio`
 
 ### Requirement: Output settings
-The sidebar SHALL provide a `Format` control with `MP4`, `WebM`, `GIF`, and `Copy`, a `Quality` control with `Original`, `High`, and `Small`, a `File name` field holding the stem with the extension displayed after it, and a `Save to` field with a folder picker, all preselected from the launch options.
+The sidebar SHALL provide a `Format` control with `MP4`, `WebM`, `GIF`, and `Remux` (where `Remux` represents the `copy` stream-copy format and carries a tooltip explaining lossless stream copy without re-encoding), a `Quality` control with `Original`, `High`, and `Small`, a `File name` field holding the stem with the extension displayed after it, and a `Save to` field with a folder picker, all preselected from the launch options.
 
 #### Scenario: Defaults from launch
 - **WHEN** a video opens with launch format `gif` and no output path
@@ -57,7 +57,7 @@ The sidebar SHALL provide a `Format` control with `MP4`, `WebM`, `GIF`, and `Cop
 - **THEN** the displayed extension becomes `.webm` and the stem is unchanged
 
 #### Scenario: Copy disables quality
-- **WHEN** `Copy` is selected
+- **WHEN** `Remux` (format `copy`) is selected
 - **THEN** the `Quality` control is disabled and the extension is the loaded source file's extension in lowercase (for example `.mkv` for `clip.MKV`)
 
 #### Scenario: Choose folder
@@ -65,19 +65,31 @@ The sidebar SHALL provide a `Format` control with `MP4`, `WebM`, `GIF`, and `Cop
 - **THEN** `Save to` shows that directory and the next trim writes there
 
 ### Requirement: Sidebar footer and status
-The sidebar footer SHALL show a status line, a `Cancel` action carrying an `Esc` key cap, and a `Trim & save` action carrying an `Enter` key cap. The sidebar SHALL NOT show any other shortcut hints. The status line SHALL describe the effect of the selected format: re-encoding formats read as frame-exact, copy reads as fast without re-encoding with the start moved to the nearest keyframe.
+The sidebar footer SHALL show a status line above a 2-row action group that fits cleanly at the 320px sidebar width:
+- Row 1: full-width primary `Trim & save` action carrying a scissors icon and an `Enter` key cap.
+- Row 2: secondary `Cancel` action carrying an `Esc` key cap on the left, and secondary `Trim & copy` action carrying a copy icon, `Ctrl` and `C` key caps, and a tooltip explaining temp-cache clipboard export on the right.
+
+The sidebar SHALL NOT show any other shortcut hints. The status line SHALL describe the effect of the selected format when idle (re-encoding formats read as frame-exact; `Remux` reads as fast without re-encoding with the start moved to the nearest keyframe), SHALL show a green check indicator with `Saved <path>` or `Copied` after a successful save or copy while staying open, and SHALL show a red alert indicator with the error message on failure.
 
 #### Scenario: Copy selected with keyframe index
-- **WHEN** `Copy` is selected, the selection starts at 2.500 s, and the preceding keyframe is at 2.190 s
+- **WHEN** `Remux` (format `copy`) is selected, the selection starts at 2.500 s, and the preceding keyframe is at 2.190 s
 - **THEN** the status line states that the output starts at 2.190 s
 
 #### Scenario: Trim saved while staying open
-- **WHEN** an export succeeds and the on-done policy is `stay`
-- **THEN** the footer shows `Saved <path>` and the editor returns to the ready state with the same selection
+- **WHEN** `Trim & save` succeeds and the on-done policy is `stay`
+- **THEN** the footer shows a green check icon with `Saved <path>` and the editor returns to the ready state with the same selection
+
+#### Scenario: Trim copied while staying open
+- **WHEN** `Trim & copy` succeeds and the on-done policy is `stay`
+- **THEN** the footer shows a green check icon with `Copied` and the editor returns to the ready state with the same selection
+
+#### Scenario: Copy error shown in footer
+- **WHEN** `Trim & copy` fails because the clipboard tool is missing
+- **THEN** the footer shows a red alert icon with the error message (for example `Copy failed: wl-copy not found`) and the editor returns to the ready state
 
 #### Scenario: Footer action key caps
 - **WHEN** the editor is ready
-- **THEN** the `Cancel` action shows an `Esc` key cap and the `Trim & save` action shows an `Enter` key cap, both in the shared key cap style
+- **THEN** `Trim & save` shows an `Enter` key cap, `Cancel` shows an `Esc` key cap, and `Trim & copy` shows `Ctrl` and `C` key caps, all in the shared key cap style
 
 ### Requirement: Trimming state
 The editor SHALL, during export, cover the workspace with a blurred modal showing the destination, the percent complete, the current attempt label, an `Esc` hint, and a `Cancel trim` action.

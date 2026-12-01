@@ -52,7 +52,7 @@ The system SHALL provide a keyboard shortcut reference, labelled `Keyboard short
 - Playback: `Space` play / pause.
 - Navigate (noted as moving the playhead or the focused trim handle): `←` `→` ±1 frame, `Shift` `←` `→` ±1 second, `PgUp` `PgDn` ±10 seconds, `Alt` `←` `→` previous / next keyframe, `0`–`9` jump to 0–90%.
 - Trim: `I` `O` set in / out at the playhead; `Home` `End` to its start / end limit, marked as acting on the focused handle only.
-- Actions: `Enter` trim & save, `Esc` cancel, `Ctrl` `O` open video, `?` this reference.
+- Actions: `Enter` trim & save, `Ctrl` `C` trim & copy, `Esc` cancel, `Ctrl` `O` open video, `?` this reference.
 
 The reference SHALL NOT list any binding outside this set.
 
@@ -75,6 +75,10 @@ The reference SHALL NOT list any binding outside this set.
 #### Scenario: Handle-only rows are marked
 - **WHEN** the reference is open
 - **THEN** the `Home` `End` row carries a solid accent scope marker for the focused handle, and the playhead scope uses a hollow marker
+
+#### Scenario: Actions group includes Trim & copy
+- **WHEN** the reference is open
+- **THEN** `Ctrl` `C` `Trim & copy` appears directly beneath `Enter` `Trim & save` in the `Actions` group
 
 ### Requirement: Single key cap style
 Every keyboard key shown in the interface (the key bar, handle tip, reference, empty state, header, export dialog, and sidebar actions) SHALL use one key cap style: monospaced 10.5px medium text, an 18px minimum box, a divider-colored border with a 2px bottom edge, and a small radius. No interface text SHALL present the retired bindings `,`, `.`, `[`, `]`, or `⌘↵`.
